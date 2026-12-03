@@ -36,6 +36,49 @@ include `reading`, `alerts`, and a `validation` summary.
 The accepted value limits are data-integrity bounds, not aquaculture safety
 thresholds. Safety thresholds are configured separately in AquaSense settings.
 
+## Receiving sensor readings over MQTT
+
+The backend can subscribe to an MQTT broker and process messages through the
+same validation, MongoDB storage, and threshold-alert flow as HTTP readings.
+Install dependencies from this directory and configure these values in
+`server/.env`:
+
+```env
+MQTT_URL=mqtt://localhost:1883
+MQTT_TOPIC=aquasense/pond-1/readings
+```
+
+`MQTT_URL` is required to enable the MQTT subscriber. For a HiveMQ Community
+Edition broker running on the same computer as the backend, use
+`mqtt://localhost:1883`. If the broker runs on another computer on the local
+network, use its local IP address instead, for example
+`mqtt://192.168.1.25:1883`. Keep the broker and devices on a trusted network;
+the default local broker connection is not encrypted or authenticated.
+
+Start the broker, then start the backend with `npm run dev` or `npm start`.
+The backend logs when it connects and subscribes. The hardware should publish
+JSON to the configured topic, using the same fields and value types as the
+HTTP ingestion contract above. Invalid JSON or sensor data is logged and
+rejected; valid readings are saved and become available through the existing
+API and frontend.
+
+Example MQTT message for `aquasense/pond-1/readings`:
+
+```json
+{
+  "deviceId": "pond-device-01",
+  "location": "Point A",
+  "temperature": 27.5,
+  "ph": 7.2,
+  "turbidity": 12,
+  "recordedAt": "2026-12-03T02:00:00.000Z"
+}
+```
+
+Set `recordedAt` to the actual sensor capture time. If the timestamp is more
+than five minutes before the backend receives the message, the reading is
+stored as delayed and does not create threshold alerts.
+
 ## Simulating a sensor device
 
 Start the API server, then in another terminal run the simulator from this
