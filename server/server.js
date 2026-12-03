@@ -1,6 +1,7 @@
 import cors from "cors";
 import dotenv from "dotenv";
 import express from "express";
+import mqtt from "mqtt";
 import mongoose from "mongoose";
 import Alert from "./models/Alert.js";
 import FishSpecies from "./models/FishSpecies.js";
@@ -287,7 +288,7 @@ async function syncThresholdAlerts(reading) {
 
 async function createWaterReading(req, res, next) {
   try {
-    const result = validateSensorReading(req.body);
+    const result = await processWaterReading(req.body);
     if (result.errors.length > 0) {
       return res.status(400).json({
         message: "Invalid sensor reading",
@@ -295,16 +296,73 @@ async function createWaterReading(req, res, next) {
       });
     }
 
-    const reading = await SensorReading.create(result.reading);
-    const alerts = await syncThresholdAlerts(reading);
     res.status(201).json({
-      reading,
-      alerts,
-      validation: { valid: reading.isValid, delayed: reading.isDelayed },
+      reading: result.reading,
+      alerts: result.alerts,
+      validation: result.validation,
     });
   } catch (error) {
     next(error);
   }
+}
+
+async function processWaterReading(payload) {
+  const result = validateSensorReading(payload);
+  if (result.errors.length > 0) {
+    return { errors: result.errors };
+  }
+
+  const reading = await SensorReading.create(result.reading);
+  const alerts = await syncThresholdAlerts(reading);
+  return {
+    errors: [],
+    reading,
+    alerts,
+    validation: { valid: reading.isValid, delayed: reading.isDelayed },
+  };
+}
+
+function connectMqttIngestion() {
+  const brokerUrl = process.env.MQTT_URL;
+  if (!brokerUrl) {
+    console.log("MQTT ingestion disabled; set MQTT_URL to enable it");
+    return;
+  }
+
+  const topic = process.env.MQTT_TOPIC || "aquasense/pond-1/readings";
+  const client = mqtt.connect(brokerUrl);
+
+  client.on("connect", () => {
+    client.subscribe(topic, { qos: 1 }, (error) => {
+      if (error) {
+        console.error(`Failed to subscribe to MQTT topic ${topic}:`, error.message);
+        return;
+      }
+      console.log(`Subscribed to MQTT topic ${topic}`);
+    });
+  });
+
+  client.on("message", async (messageTopic, message) => {
+    try {
+      const payload = JSON.parse(message.toString());
+      const result = await processWaterReading(payload);
+      if (result.errors.length > 0) {
+        console.warn(
+          `Rejected MQTT reading on ${messageTopic}: ${result.errors.join("; ")}`,
+        );
+        return;
+      }
+      console.log(`Saved MQTT reading from ${result.reading.deviceId}`);
+    } catch (error) {
+      console.error(`Failed to process MQTT message on ${messageTopic}:`, error.message);
+    }
+  });
+
+  client.on("error", (error) => {
+    console.error("MQTT connection error:", error.message);
+  });
+
+  return client;
 }
 
 app.post("/api/water", createWaterReading);
@@ -391,6 +449,8 @@ async function startServer() {
 
   await mongoose.connect(process.env.MONGODB_URI);
   console.log("Connected to MongoDB Atlas");
+
+  connectMqttIngestion();
 
   app.listen(port, () => {
     console.log(`Server running at http://localhost:${port}`);
