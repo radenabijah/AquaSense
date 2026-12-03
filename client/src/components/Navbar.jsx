@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { fetchApi } from "../api";
 
 function Navbar({ showTitle = false, showDashboardControls = false }) {
+  const isFloating = showTitle || showDashboardControls;
   const [showNotifications, setShowNotifications] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [notificationError, setNotificationError] = useState("");
@@ -46,7 +47,13 @@ function Navbar({ showTitle = false, showDashboardControls = false }) {
       : "";
 
   return (
-    <header className="mb-8 flex flex-wrap items-center justify-between gap-4 pt-16 md:pt-0">
+    <header
+      className={
+        isFloating
+          ? "sticky top-3 z-30 mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-800/80 bg-[#061B29]/90 py-3 pl-16 pr-4 shadow-lg backdrop-blur-md md:px-5"
+          : "mb-8 flex flex-wrap items-center justify-between gap-4 pt-16 md:pt-0"
+      }
+    >
 
       {showTitle && (
         <div>
