@@ -330,7 +330,15 @@ function connectMqttIngestion() {
   }
 
   const topic = process.env.MQTT_TOPIC || "aquasense/pond-1/readings";
-  const client = mqtt.connect(brokerUrl);
+  const username = process.env.MQTT_USERNAME;
+  const password = process.env.MQTT_PASSWORD;
+  if (Boolean(username) !== Boolean(password)) {
+    throw new Error("MQTT_USERNAME and MQTT_PASSWORD must be configured together");
+  }
+
+  const client = mqtt.connect(brokerUrl, {
+    ...(username ? { username, password } : {}),
+  });
 
   client.on("connect", () => {
     client.subscribe(topic, { qos: 1 }, (error) => {

@@ -55,6 +55,21 @@ network, use its local IP address instead, for example
 `mqtt://192.168.1.25:1883`. Keep the broker and devices on a trusted network;
 the default local broker connection is not encrypted or authenticated.
 
+For HiveMQ Cloud, set `MQTT_URL` to the cluster's secure MQTT host and port
+(typically `mqtts://<cluster-host>:8883`) and configure the client credentials
+provided in the HiveMQ Cloud console:
+
+```env
+MQTT_URL=mqtts://<cluster-host>:8883
+MQTT_USERNAME=<mqtt-username>
+MQTT_PASSWORD=<mqtt-password>
+MQTT_TOPIC=aquasense/pond-1/readings
+```
+
+Use the same cluster, topic, credentials, and TLS settings in the hardware's
+MQTT client. Keep these credentials private in `.env`; do not commit them or
+put them in frontend code.
+
 Start the broker, then start the backend with `npm run dev` or `npm start`.
 The backend logs when it connects and subscribes. The hardware should publish
 JSON to the configured topic, using the same fields and value types as the
