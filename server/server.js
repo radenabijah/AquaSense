@@ -217,7 +217,9 @@ app.get("/api/devices", async (req, res, next) => {
     const settings = await Settings.findOne().lean();
     const samplingInterval = settings?.samplingInterval || "Every 5 Seconds";
     const latestByDevice = await SensorReading.aggregate([
-      { $sort: { recordedAt: -1, _id: -1 } }, {$group: {
+      { $sort: { recordedAt: -1, _id: -1 } },
+      {
+        $group: {
           _id: "$deviceId",
           latestReading: { $first: "$$ROOT" },
         },
@@ -445,4 +447,70 @@ app.patch("/api/alerts/:id/status", async (req, res, next) => {
       });
     }
 
-    const alert = await Alert.findById(req.params.
+    const alert = await Alert.findById(req.params.id);
+    if (!alert) {
+      return res.status(404).json({ message: "Alert not found" });
+    }
+    if (alert.status === "resolved" || alert.resolved) {
+      return res.status(409).json({ message: "Resolved alerts cannot be changed" });
+    }
+    if (status === "acknowledged" && alert.status === "acknowledged") {
+      return res.status(409).json({ message: "Alert is already acknowledged" });
+    }
+
+    alert.status = status;
+    if (status === "acknowledged") {
+      alert.acknowledgedAt = new Date();
+    } else {
+      alert.resolved = true;
+      alert.resolvedAt = new Date();
+      alert.resolutionReason = "Manually resolved";
+    }
+    await alert.save();
+    res.json(alert);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/alerts", async (req, res, next) => {
+  try {
+    const { title, message, severity = "info" } = req.body;
+    const alert = await Alert.create({
+      title,
+      message,
+      severity,
+      ...(severity === "success"
+        ? { status: "resolved", resolved: true, resolvedAt: new Date() }
+        : {}),
+    });
+    res.status(201).json(alert);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use((error, req, res, next) => {
+  console.error(error);
+  res.status(400).json({ message: error.message || "Request failed" });
+});
+
+async function startServer() {
+  if (!process.env.MONGODB_URI) {
+    throw new Error("MONGODB_URI is not configured");
+  }
+
+  await mongoose.connect(process.env.MONGODB_URI);
+  console.log("Connected to MongoDB Atlas");
+
+  connectMqttIngestion();
+
+  app.listen(port, () => {
+    console.log(`Server running at http://localhost:${port}`);
+  });
+}
+
+startServer().catch((error) => {
+  console.error("Failed to start server:", error.message);
+  process.exit(1);
+});
