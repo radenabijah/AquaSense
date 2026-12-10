@@ -18,6 +18,42 @@ dotenv.config();
 const app = express();
 const port = process.env.PORT || 5000;
 
+let mqttClient = null;
+const MQTT_SETTINGS_TOPIC =
+  process.env.MQTT_SETTINGS_TOPIC || "aquasense/pond-1/settings";
+
+function publishSettingsToMqtt(settings) {
+  if (!mqttClient || !mqttClient.connected) {
+    console.warn("MQTT client not connected; skipped publishing settings");
+    return;
+  }
+
+  const payload = JSON.stringify({
+    samplingInterval: settings.samplingInterval,
+    samplingPoint: settings.samplingPoint,
+    automaticDosing: settings.automaticDosing,
+    phMin: settings.phMin,
+    phMax: settings.phMax,
+    dosingInterval: settings.dosingInterval,
+  });
+
+  mqttClient.publish(
+    MQTT_SETTINGS_TOPIC,
+    payload,
+    { qos: 0, retain: true },
+    (error) => {
+      if (error) {
+        console.error(
+          `Failed to publish settings to ${MQTT_SETTINGS_TOPIC}:`,
+          error.message,
+        );
+        return;
+      }
+      console.log(`Published settings to ${MQTT_SETTINGS_TOPIC}: ${payload}`);
+    },
+  );
+}
+
 app.use(cors());
 app.use(express.json());
 
@@ -67,6 +103,8 @@ app.put("/api/settings", async (req, res, next) => {
       runValidators: true,
       setDefaultsOnInsert: true,
     }).lean();
+
+    publishSettingsToMqtt(settings);
     res.json(settings);
   } catch (error) {
     next(error);
@@ -77,7 +115,9 @@ app.get("/api/readings/latest", async (req, res, next) => {
   try {
     const reading = await SensorReading.findOne(
       req.query.deviceId ? { deviceId: req.query.deviceId } : {},
-    ).sort({ recordedAt: -1, _id: -1 }).lean();
+    )
+      .sort({ recordedAt: -1, _id: -1 })
+      .lean();
     res.json(reading);
   } catch (error) {
     next(error);
@@ -88,7 +128,9 @@ app.get("/api/water/latest", async (req, res, next) => {
   try {
     const reading = await SensorReading.findOne(
       req.query.deviceId ? { deviceId: req.query.deviceId } : {},
-    ).sort({ recordedAt: -1, _id: -1 }).lean();
+    )
+      .sort({ recordedAt: -1, _id: -1 })
+      .lean();
     res.json(reading);
   } catch (error) {
     next(error);
@@ -99,7 +141,9 @@ app.get("/api/fish-recommendations", async (req, res, next) => {
   try {
     const water = await SensorReading.findOne(
       req.query.deviceId ? { deviceId: req.query.deviceId } : {},
-    ).sort({ recordedAt: -1, _id: -1 }).lean();
+    )
+      .sort({ recordedAt: -1, _id: -1 })
+      .lean();
     const species = await FishSpecies.find({ enabled: true })
       .sort({ name: 1 })
       .lean();
@@ -173,9 +217,7 @@ app.get("/api/devices", async (req, res, next) => {
     const settings = await Settings.findOne().lean();
     const samplingInterval = settings?.samplingInterval || "Every 5 Seconds";
     const latestByDevice = await SensorReading.aggregate([
-      { $sort: { recordedAt: -1, _id: -1 } },
-      {
-        $group: {
+      { $sort: { recordedAt: -1, _id: -1 } }, {$group: {
           _id: "$deviceId",
           latestReading: { $first: "$$ROOT" },
         },
@@ -339,6 +381,7 @@ function connectMqttIngestion() {
   const client = mqtt.connect(brokerUrl, {
     ...(username ? { username, password } : {}),
   });
+  mqttClient = client;
 
   client.on("connect", () => {
     client.subscribe(topic, { qos: 1 }, (error) => {
@@ -402,70 +445,4 @@ app.patch("/api/alerts/:id/status", async (req, res, next) => {
       });
     }
 
-    const alert = await Alert.findById(req.params.id);
-    if (!alert) {
-      return res.status(404).json({ message: "Alert not found" });
-    }
-    if (alert.status === "resolved" || alert.resolved) {
-      return res.status(409).json({ message: "Resolved alerts cannot be changed" });
-    }
-    if (status === "acknowledged" && alert.status === "acknowledged") {
-      return res.status(409).json({ message: "Alert is already acknowledged" });
-    }
-
-    alert.status = status;
-    if (status === "acknowledged") {
-      alert.acknowledgedAt = new Date();
-    } else {
-      alert.resolved = true;
-      alert.resolvedAt = new Date();
-      alert.resolutionReason = "Manually resolved";
-    }
-    await alert.save();
-    res.json(alert);
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/alerts", async (req, res, next) => {
-  try {
-    const { title, message, severity = "info" } = req.body;
-    const alert = await Alert.create({
-      title,
-      message,
-      severity,
-      ...(severity === "success"
-        ? { status: "resolved", resolved: true, resolvedAt: new Date() }
-        : {}),
-    });
-    res.status(201).json(alert);
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.use((error, req, res, next) => {
-  console.error(error);
-  res.status(400).json({ message: error.message || "Request failed" });
-});
-
-async function startServer() {
-  if (!process.env.MONGODB_URI) {
-    throw new Error("MONGODB_URI is not configured");
-  }
-
-  await mongoose.connect(process.env.MONGODB_URI);
-  console.log("Connected to MongoDB Atlas");
-
-  connectMqttIngestion();
-
-  app.listen(port, () => {
-    console.log(`Server running at http://localhost:${port}`);
-  });
-}
-
-startServer().catch((error) => {
-  console.error("Failed to start server:", error.message);
-  process.exit(1);
-});
+    const alert = await Alert.findById(req.params.
