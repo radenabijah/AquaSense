@@ -332,7 +332,7 @@ function Settings() {
 
             </div>
 
-            <div className="grid md:grid-cols-3 gap-5 mt-6">
+            <div className="grid md:grid-cols-2 gap-5 mt-6">
 
               <div className="bg-[#081A28] rounded-xl p-5 border border-slate-700 text-center hover:border-cyan-500 transition-all duration-300">
                 <p className="text-slate-400 text-sm">ESP32 Status</p>
@@ -350,13 +350,6 @@ function Settings() {
                 </h3>
               </div>
 
-              <div className="bg-[#081A28] rounded-xl p-5 border border-slate-700 text-center hover:border-cyan-500 transition-all duration-300">
-                <p className="text-slate-400 text-sm">Battery Level</p>
-
-                <h3 className="text-white text-xl font-bold mt-2">
-                  92%
-                </h3>
-              </div>
 
             </div>
           </div>
